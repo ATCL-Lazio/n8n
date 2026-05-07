@@ -14,7 +14,6 @@ function makeRow(overrides: Partial<NewObservation> = {}): NewObservation {
 		durationMs: null,
 		schemaVersion: OBSERVATION_SCHEMA_VERSION,
 		createdAt: new Date(),
-		compactedAt: null,
 		...overrides,
 	};
 }
@@ -41,7 +40,7 @@ describe('InMemoryMemory — observations', () => {
 		expect(rows.map((r) => r.payload)).toEqual(['first', 'second']);
 	});
 
-	it('filters by since (keyset), kindIs, onlyUncompacted, schemaVersionAtMost, limit', async () => {
+	it('filters by since (keyset), kindIs, schemaVersionAtMost, limit', async () => {
 		const mem = new InMemoryMemory();
 		const t = Date.now();
 		const [r1, r2, r3, r4] = await mem.appendObservations([
@@ -88,17 +87,7 @@ describe('InMemoryMemory — observations', () => {
 			),
 		).toEqual(['one', 'mid']);
 
-		await mem.markObservationsCompacted([r1.id, r2.id], new Date());
-		expect(
-			(
-				await mem.getObservations({
-					scopeKind: 'thread',
-					scopeId: 't-1',
-					onlyUncompacted: true,
-				})
-			).map((r) => r.payload),
-		).toEqual(['two', 'three']);
-
+		expect(r2.id).toBeDefined();
 		expect(r3.id).toBeDefined();
 		expect(r4.id).toBeDefined();
 	});
@@ -121,16 +110,23 @@ describe('InMemoryMemory — observations', () => {
 		expect(rows[0].id).toBe(high.id);
 	});
 
-	it('markObservationsCompacted is idempotent and ignores unknown ids', async () => {
+	it('deleteObservations removes the named rows and is idempotent', async () => {
+		const mem = new InMemoryMemory();
+		const [r1, r2] = await mem.appendObservations([makeRow(), makeRow()]);
+
+		await mem.deleteObservations([r1.id, 'unknown-id']);
+		await mem.deleteObservations([r1.id]);
+
+		const remaining = await mem.getObservations({ scopeKind: 'thread', scopeId: 't-1' });
+		expect(remaining.map((r) => r.id)).toEqual([r2.id]);
+	});
+
+	it('deleteObservations is a no-op for an empty id list', async () => {
 		const mem = new InMemoryMemory();
 		const [r1] = await mem.appendObservations([makeRow()]);
-
-		const at = new Date();
-		await mem.markObservationsCompacted([r1.id, 'unknown-id'], at);
-		await mem.markObservationsCompacted([r1.id], at);
-
-		const [reread] = await mem.getObservations({ scopeKind: 'thread', scopeId: 't-1' });
-		expect(reread.compactedAt?.getTime()).toBe(at.getTime());
+		await mem.deleteObservations([]);
+		const rows = await mem.getObservations({ scopeKind: 'thread', scopeId: 't-1' });
+		expect(rows.map((r) => r.id)).toEqual([r1.id]);
 	});
 });
 

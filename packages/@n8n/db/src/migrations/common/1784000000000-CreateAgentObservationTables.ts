@@ -5,7 +5,8 @@ import type { MigrationContext, ReversibleMigration } from '../migration-types';
  *
  * - `agents_observations`: append-only observation log keyed by `(scopeKind,
  *   scopeId)` and ordered by `(createdAt, id)`. Consumers define `kind`;
- *   payload is JSON. `compactedAt` is a soft-flag set by the compactor.
+ *   payload is JSON. The compactor hard-deletes rows it folds into the
+ *   rolling summary; `summary`-kind rows persist on the cursor.
  * - `agents_observation_cursors`: per-scope mutable state. Two distinct
  *   responsibilities live on this row:
  *     - `(lastObservedAt, lastObservedMessageId)` — the keyset cursor that
@@ -32,7 +33,6 @@ export class CreateAgentObservationTables1784000000000 implements ReversibleMigr
 				column('payload').json.notNull,
 				column('durationMs').bigint,
 				column('schemaVersion').int.notNull,
-				column('compactedAt').timestamp(3),
 			)
 			.withIndexOn(['scopeKind', 'scopeId', 'kind', 'createdAt']).withTimestamps;
 
