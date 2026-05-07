@@ -2543,17 +2543,8 @@ describe('AgentRuntime — observational memory read path', () => {
 	it('injects pre-seeded summary + recent rows into the system prompt', async () => {
 		const store = new InMemoryMemory();
 		await store.saveThread({ id: 't-obs', resourceId: 'u-1' });
+		await store.setRollingSummary('thread', 't-obs', 'rolling state', new Date());
 		await store.appendObservations([
-			{
-				scopeKind: 'thread',
-				scopeId: 't-obs',
-				kind: 'summary',
-				payload: 'rolling state',
-				durationMs: null,
-				schemaVersion: 1,
-				createdAt: new Date(),
-				compactedAt: null,
-			},
 			{
 				scopeKind: 'thread',
 				scopeId: 't-obs',
@@ -2562,7 +2553,6 @@ describe('AgentRuntime — observational memory read path', () => {
 				durationMs: null,
 				schemaVersion: 1,
 				createdAt: new Date(),
-				compactedAt: null,
 			},
 		]);
 
@@ -2612,7 +2602,6 @@ describe('AgentRuntime — observational memory read path', () => {
 				durationMs: null,
 				schemaVersion: 1,
 				createdAt: new Date(),
-				compactedAt: null,
 			},
 		]);
 
@@ -2672,7 +2661,6 @@ describe('AgentRuntime — observational lazy fallback at TurnStart', () => {
 				durationMs: null,
 				schemaVersion: 1,
 				createdAt: new Date(),
-				compactedAt: null,
 			},
 		]);
 

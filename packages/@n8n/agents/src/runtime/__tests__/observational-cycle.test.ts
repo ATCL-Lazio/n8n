@@ -28,7 +28,7 @@ function makeNewObs(overrides: Partial<NewObservation> = {}): NewObservation {
 		durationMs: null,
 		schemaVersion: OBSERVATION_SCHEMA_VERSION,
 		createdAt: new Date('2026-05-05T00:00:00Z'),
-		compactedAt: null,
+
 		...overrides,
 	};
 }
@@ -169,11 +169,12 @@ describe('runObservationalCycle', () => {
 		expect(cursor).toBeNull();
 	});
 
-	it('does not call compact when threshold is not crossed', async () => {
+	it('does not call compact when there are no observation rows to fold', async () => {
 		const store = new InMemoryMemory();
 		await seedThread(store, 't-1', 1);
 
-		const observe = jest.fn().mockResolvedValue([makeNewObs()]) as unknown as ObserveFn;
+		// Observer writes nothing; compact has no inputs and is skipped.
+		const observe = jest.fn().mockResolvedValue([]) as unknown as ObserveFn;
 		const compact = jest.fn() as unknown as CompactFn;
 
 		const result = await runObservationalCycle({
@@ -182,17 +183,15 @@ describe('runObservationalCycle', () => {
 			scopeId: 't-1',
 			observe,
 			compact,
-			compactionMinObservations: 5,
 		});
 
-		expect(result).toEqual({ status: 'ran', observationsWritten: 1, compacted: false });
+		expect(result).toEqual({ status: 'ran', observationsWritten: 0, compacted: false });
 		expect(compact).not.toHaveBeenCalled();
 	});
 
-	it('runs compact when threshold crossed: writes summary to cursor, flags inputs as compacted', async () => {
+	it('runs compact when triggered: writes summary to cursor, hard-deletes inputs, persists summary row', async () => {
 		const store = new InMemoryMemory();
 		await seedThread(store, 't-1', 1);
-		// Pre-seed observations so the threshold is reached after observe writes.
 		await store.appendObservations([
 			makeNewObs({ payload: 'pre-1' }),
 			makeNewObs({ payload: 'pre-2' }),
@@ -212,27 +211,21 @@ describe('runObservationalCycle', () => {
 			scopeId: 't-1',
 			observe,
 			compact,
-			compactionMinObservations: 3,
 		});
 
 		if (result.status !== 'ran') throw new Error('expected status=ran');
 		expect(result.compacted).toBe(true);
 
-		// Summary lives on the cursor, not in the observations table.
+		// Summary lives on the cursor.
 		const cursor = await store.getCursor('thread', 't-1');
 		expect(cursor?.summary).toBe('compacted summary');
 		expect(cursor?.summaryUpdatedAt).toBeInstanceOf(Date);
 
+		// Observation rows hard-deleted; the summary row persists as history.
 		const allObs = await store.getObservations({ scopeKind: 'thread', scopeId: 't-1' });
-		expect(allObs.every((r) => r.kind === 'observation')).toBe(true);
-
-		// All input observations got flagged as compacted.
-		const uncompacted = await store.getObservations({
-			scopeKind: 'thread',
-			scopeId: 't-1',
-			onlyUncompacted: true,
-		});
-		expect(uncompacted).toHaveLength(0);
+		expect(allObs).toHaveLength(1);
+		expect(allObs[0].kind).toBe('summary');
+		expect(allObs[0].payload).toBe('compacted summary');
 	});
 
 	it('compacting a second time replaces the rolling summary on the cursor', async () => {
@@ -255,7 +248,6 @@ describe('runObservationalCycle', () => {
 			scopeId: 't-1',
 			observe,
 			compact,
-			compactionMinObservations: 3,
 		});
 
 		// Reset thread for a second cycle: append more messages + observations.
@@ -276,11 +268,12 @@ describe('runObservationalCycle', () => {
 			scopeId: 't-1',
 			observe,
 			compact,
-			compactionMinObservations: 3,
 		});
 
 		// Compactor was given the previous summary as input on the second run.
-		const compactCalls = (compact as unknown as jest.Mock).mock.calls;
+		const compactCalls = (compact as unknown as jest.Mock).mock.calls as Array<
+			[{ previousSummary: string | null }]
+		>;
 		expect(compactCalls[0][0].previousSummary).toBeNull();
 		expect(compactCalls[1][0].previousSummary).toBe('summary v1');
 
@@ -309,7 +302,6 @@ describe('runObservationalCycle', () => {
 			scopeId: 't-1',
 			observe,
 			compact,
-			compactionMinObservations: 1,
 			eventBus: bus,
 		});
 
@@ -346,7 +338,6 @@ describe('runObservationalCycle', () => {
 			scopeId: 't-1',
 			observe: observe as unknown as ObserveFn,
 			compact: compact as unknown as CompactFn,
-			compactionMinObservations: 1,
 			telemetry,
 		});
 
@@ -397,7 +388,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 			});
 
@@ -424,7 +414,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 			});
 			expect(compact).toHaveBeenCalledTimes(1);
@@ -449,7 +438,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 			});
 
@@ -476,7 +464,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 				compactionBurstThreshold: 5,
 			});
@@ -503,7 +490,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 				compactionBurstThreshold: 5,
 			});
@@ -530,7 +516,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 				compactionBurstThreshold: 10,
 			});
@@ -556,7 +541,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 				compactionBurstThreshold: 10,
 			});
@@ -583,7 +567,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 			});
 			expect(compact).toHaveBeenCalledTimes(1);
@@ -606,7 +589,6 @@ describe('runObservationalCycle', () => {
 				scopeId: 't-1',
 				observe,
 				compact,
-				compactionMinObservations: 3,
 				compactionIdleMs: 5 * 60 * 1000,
 			});
 

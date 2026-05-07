@@ -32,12 +32,14 @@ export async function loadObservationalMemoryContext(
 	const summaryText = cursor?.summary ?? null;
 	const summaryUpdatedAt = cursor?.summaryUpdatedAt ?? null;
 
-	const recentObservations = await store.getObservations({
+	// Skip `kind: 'summary'` rows — those are durable history, not "recent
+	// observations." Filtering here also keeps recent-row counts honest.
+	const allRows = await store.getObservations({
 		scopeKind,
 		scopeId,
 		schemaVersionAtMost: OBSERVATION_SCHEMA_VERSION,
-		onlyUncompacted: true,
 	});
+	const recentObservations = allRows.filter((r) => r.kind !== 'summary');
 
 	if (summaryText === null && recentObservations.length === 0) return null;
 
