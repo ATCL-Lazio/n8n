@@ -5,6 +5,7 @@ import { AgentExecution } from './entities/agent-execution.entity';
 import { AgentExecutionThread } from './entities/agent-execution-thread.entity';
 import type { MessageRecord } from './execution-recorder';
 import { N8nMemory } from './integrations/n8n-memory';
+import { encodeAgentResourceScopeId } from './integrations/observational-memory';
 import { AgentExecutionRepository } from './repositories/agent-execution.repository';
 import { AgentExecutionThreadRepository } from './repositories/agent-execution-thread.repository';
 
@@ -231,6 +232,42 @@ export class AgentExecutionService {
 
 		const executions = await this.agentExecutionRepository.findByThreadIdOrdered(threadId);
 		return { thread, executions };
+	}
+
+	/**
+	 * Read the cross-thread observational memory for one (agent, viewer) pair.
+	 * Returns the rolling summary plus a queued-observation count. Authorisation
+	 * (project membership, agent existence) is the controller's responsibility.
+	 *
+	 * `observationCount` is the number of queued observation/gap rows waiting
+	 * for the next compaction. `summary`-kind rows persist as durable history
+	 * and are excluded from the count.
+	 */
+	async getAgentMemoryForViewer(
+		agentId: string,
+		viewerUserId: string,
+	): Promise<{
+		summary: string | null;
+		summaryUpdatedAt: string | null;
+		observationCount: number;
+	}> {
+		const scopeId = encodeAgentResourceScopeId(agentId, viewerUserId);
+
+		const [cursor, allRows] = await Promise.all([
+			this.n8nMemory.getCursor('resource', scopeId),
+			this.n8nMemory.getObservations({
+				scopeKind: 'resource',
+				scopeId,
+			}),
+		]);
+
+		const queued = allRows.filter((r) => r.kind !== 'summary');
+
+		return {
+			summary: cursor?.summary ?? null,
+			summaryUpdatedAt: cursor?.summaryUpdatedAt?.toISOString() ?? null,
+			observationCount: queued.length,
+		};
 	}
 
 	/**

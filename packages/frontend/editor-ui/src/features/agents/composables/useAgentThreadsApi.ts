@@ -112,3 +112,26 @@ export const deleteThread = async (
 		`/projects/${projectId}/agents/v2/threads/${threadId}`,
 	);
 };
+
+/**
+ * Per-(agent, viewer) rolling summary from observational memory. The
+ * observer + compactor write this out-of-band; the editor reads it through
+ * the agent builder's Memory tab.
+ */
+export interface AgentMemoryReadResponse {
+	summary: string | null;
+	summaryUpdatedAt: string | null;
+	observationCount: number;
+}
+
+export const getAgentMemory = async (
+	context: IRestApiContext,
+	projectId: string,
+	agentId: string,
+): Promise<AgentMemoryReadResponse> => {
+	return await makeRestApiRequest<AgentMemoryReadResponse>(
+		context,
+		'GET',
+		`/projects/${projectId}/agents/v2/${agentId}/memory`,
+	);
+};
