@@ -1,6 +1,6 @@
 {
-  "buildCommand": "pnpm turbo run build --filter=@n8n/extension-sdk && cp packages/@n8n/extension-sdk/schema.json packages/@n8n/extension-sdk/dist/schema.json",
-  "outputDirectory": "packages/@n8n/extension-sdk/dist",
+  "buildCommand": "pnpm turbo run build --filter=@n8n/extension-sdk",
+  "outputDirectory": "packages/@n8n/extension-sdk",
   "installCommand": "pnpm install",
   "framework": null,
   "redirects": [
