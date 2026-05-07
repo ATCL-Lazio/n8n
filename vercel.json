@@ -1,0 +1,21 @@
+{
+  "buildCommand": "pnpm turbo run build --filter=@n8n/extension-sdk && cp packages/@n8n/extension-sdk/schema.json packages/@n8n/extension-sdk/dist/schema.json",
+  "outputDirectory": "packages/@n8n/extension-sdk/dist",
+  "installCommand": "pnpm install",
+  "framework": null,
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/schema.json",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/schema.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" }
+      ]
+    }
+  ]
+}
